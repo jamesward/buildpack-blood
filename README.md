@@ -12,6 +12,77 @@ only against libc, which the Heroku stack image provides.
 heroku buildpacks:set https://github.com/jamesward/buildpack-blood
 ```
 
+## Example
+
+A web app on [`pkg/http`](https://github.com/anomalyco/blood/tree/dev/pkg/http)
+that listens on Heroku's `$PORT`. It's
+[`test/fixtures/hello-http`](test/fixtures/hello-http), which the tests build
+and serve.
+
+`package.blood` (`blood pkg add http` prints the `deps` and `grants` lines):
+
+```blood
+Package {
+    name: "web"
+    version: "0.1.0"
+    toolchain: "0.0.19"
+    entry: "web.main"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+}
+```
+
+`main.blood`:
+
+```blood
+namespace web
+
+/// Answers `GET /` with a greeting.
+priv layer Hello: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/", 0)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if req.route_id() == 0 { http.Response.ok("hello from blood\n") } else { http.Response.status(404) }
+    }
+}
+
+/// The port to listen on: `PORT` (Heroku sets it), else 8080.
+pub fn port_from(value: Option<str>) -> u16 {
+    let .Some(s) = value else { return 8080 }
+    let n = std.num.parse_u64(s) ?? 8080
+    if n > 65535 { 8080 } else { n.to_u16() }
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError, http.RouteConflict } {
+    let port = port_from(std.sys.Env.var("PORT"))
+    provide { Hello } {
+        http.serve_with(port, http.ServeOptions { addr: http.ANY_ADDR }, { _ => .Continue })?
+    }
+}
+```
+
+`Procfile`:
+
+```
+web: bin/web
+```
+
+Run `blood pkg lock` and commit `package.lock` with the rest, then deploy:
+
+```sh
+heroku create --buildpack https://github.com/jamesward/buildpack-blood
+git push heroku main
+curl https://<app>.herokuapp.com/
+```
+
 ## Requirements
 
 - A `package.blood` or `workspace.blood` at the repository root (that's what
@@ -46,7 +117,9 @@ heroku buildpacks:set https://github.com/jamesward/buildpack-blood
 2. **Installs Clang and lld** from the stack's apt repositories, without root,
    into the build cache (the heroku-community/apt technique, so no Aptfile is
    needed).
-3. **Builds** with `blood build [BLOOD_ENTRY] -o bin/<name>`. `blood build`
+3. **Builds.** When there's a `package.lock`, it runs `blood pkg fetch`
+   first, because `blood build` doesn't download dependencies. Then it runs
+   `blood build [BLOOD_ENTRY] -o bin/<name>`. `blood build`
    makes a release build by default.
 4. **Replaces the build directory** with the slug:
 
@@ -57,7 +130,9 @@ heroku buildpacks:set https://github.com/jamesward/buildpack-blood
    └── Procfile       # if your repo has one
    ```
 
-Blood's package cache (`~/.cache/blood/pkgs`) is kept in the build cache too.
+Blood's package and object caches (`~/.cache/blood`) are kept in the build
+cache too. An app with dependencies must commit `package.lock` (`blood pkg
+lock`); without it `blood build` refuses to build.
 
 ## Procfile
 
@@ -113,7 +188,7 @@ The tests are bash scripts in `test/`:
 | `test/unit.sh` | nothing | detect, release, version and pin resolution, the verified download (from a `file://` mirror), apt package lists, config vars |
 | `test/smoke-stub.sh` | nothing | compile, release, test-compile and test end to end with a stub Blood release and a stub clang |
 | `test/smoke.sh` | `blood` (and clang) on `PATH` | real builds of both fixtures, running the binaries, and `blood test` through the testpack |
-| `test/smoke-docker.sh` | docker | the full Heroku path in `heroku/heroku:$STACK-build` (download, apt, build, cache reuse, testpack), then runs the slug in `heroku/heroku:$STACK` |
+| `test/smoke-docker.sh` | docker | the full Heroku path in `heroku/heroku:$STACK-build` (download, apt, build, dependency fetch, cache reuse, testpack), then runs the slugs in `heroku/heroku:$STACK`, including an HTTP request to `hello-http` |
 
 `test/smoke.sh` and `test/smoke-docker.sh` skip when their toolchain is
 missing; `REQUIRE_TOOLCHAIN=1` makes that a failure.
@@ -164,5 +239,10 @@ test/
 ├── smoke-docker.sh
 └── fixtures/
     ├── hello-blood/     # a package
+    ├── hello-http/      # the pkg/http web app from the example
     └── hello-workspace/ # a workspace with apps/greeter
 ```
+
+## License
+
+[MIT](LICENSE)

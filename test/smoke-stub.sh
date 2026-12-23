@@ -24,6 +24,7 @@ echo "== package: compile =="
 build="$work/build"; cache="$work/cache"; envd="$work/env"
 mkdir -p "$cache" "$envd"
 stage_fixture hello-blood "$build"
+touch "$build/package.lock"
 check "detect" "Blood" "$("$buildpack/bin/detect" "$build")"
 echo "--release" > "$envd/BLOOD_BUILD_FLAGS"
 out=$("$buildpack/bin/compile" "$build" "$cache" "$envd" 2>&1) || { echo "$out"; bad "compile failed"; finish; }
@@ -34,6 +35,7 @@ check "executable runs" "stub-binary" "$("$build/bin/hello")"
 check "Procfile kept" "web: bin/hello" "$(cat "$build/Procfile")"
 last=$(grep '^build' "$STUB_LOG" | tail -1)
 [[ $last == "build -o "*"/bin/hello --no-color --release" ]] && ok "build args: $last" || bad "build args: $last"
+check "pkg fetch ran before build" "pkg fetch --no-color|build" "$(grep -oE '^(pkg fetch --no-color|build)' "$STUB_LOG" | tr '\n' '|' | sed 's/|$//')"
 [[ -x $cache/blood/toolchains/v0.0.19/blood ]] && ok "toolchain cached" || bad "toolchain not cached"
 check "release" "  web: bin/hello" "$("$buildpack/bin/release" "$build" | tail -1)"
 

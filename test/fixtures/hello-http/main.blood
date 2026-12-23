@@ -1,0 +1,26 @@
+namespace web
+
+/// Answers `GET /` with a greeting.
+priv layer Hello: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/", 0)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if req.route_id() == 0 { http.Response.ok("hello from blood\n") } else { http.Response.status(404) }
+    }
+}
+
+/// The port to listen on: `PORT` (Heroku sets it), else 8080.
+pub fn port_from(value: Option<str>) -> u16 {
+    let .Some(s) = value else { return 8080 }
+    let n = std.num.parse_u64(s) ?? 8080
+    if n > 65535 { 8080 } else { n.to_u16() }
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError, http.RouteConflict } {
+    let port = port_from(std.sys.Env.var("PORT"))
+    provide { Hello } {
+        http.serve_with(port, http.ServeOptions { addr: http.ANY_ADDR }, { _ => .Continue })?
+    }
+}

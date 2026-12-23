@@ -65,6 +65,12 @@ build_args+=(-o "$SLUG_TMP/bin/$BIN_NAME" --no-color)
 
 mkdir -p "$SLUG_TMP/bin"
 cd "$BUILD_DIR"
+# `blood build` doesn't download dependencies; fetch what package.lock pins.
+if [[ -f package.lock ]]; then
+  status "Running blood pkg fetch"
+  blood pkg fetch --no-color 2>&1 | sed 's/^/       /'
+  [[ ${PIPESTATUS[0]} -eq 0 ]] || fail "blood pkg fetch failed"
+fi
 status "Running blood build${BLOOD_ENTRY:+ $BLOOD_ENTRY} -o bin/$BIN_NAME${BLOOD_BUILD_FLAGS:+ $BLOOD_BUILD_FLAGS}"
 blood "${build_args[@]}" 2>&1 | sed 's/^/       /'
 [[ ${PIPESTATUS[0]} -eq 0 ]] || fail "blood build failed"

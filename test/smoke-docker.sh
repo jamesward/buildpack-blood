@@ -50,8 +50,12 @@ docker run --rm \
   "heroku/heroku:$stack-build" \
   /buildpack/test/smoke-heroku.sh /slug
 
-echo "-----> Running the slug in heroku/heroku:$stack"
+echo "-----> Running the slugs in heroku/heroku:$stack"
 out=$(docker run --rm -v "$work/slug:/app:ro" -w /app "heroku/heroku:$stack" bin/hello)
 echo "       $out"
 [[ $out == "hello from blood" ]] || { echo "FAIL: unexpected output from bin/hello in the runtime image"; exit 1; }
+out=$(docker run --rm -v "$work/slug/http:/app:ro" -w /app -e PORT=5000 "heroku/heroku:$stack" \
+  bash -c 'bin/web & for i in $(seq 50); do curl -fsS http://127.0.0.1:5000/ && exit 0; sleep 0.2; done; exit 1')
+echo "       $out"
+[[ $out == "hello from blood" ]] || { echo "FAIL: bin/web did not answer in the runtime image"; exit 1; }
 echo "OK"

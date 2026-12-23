@@ -1,0 +1,8 @@
+namespace web
+
+test "port_from reads PORT and falls back to 8080" {
+    assert port_from(.Some("5000")) == 5000
+    assert port_from(.None) == 8080
+    assert port_from(.Some("nope")) == 8080
+    assert port_from(.Some("70000")) == 8080
+}
