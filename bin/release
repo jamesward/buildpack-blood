@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Heroku classic buildpack: release
+# Usage: bin/release <BUILD_DIR>
+#
+# Defaults the `web` process to the executable bin/compile placed under bin/.
+# A Procfile in the slug takes precedence.
+set -euo pipefail
+shopt -s nullglob
+
+BUILD_DIR=${1:-}
+
+default_web=""
+if [[ -n $BUILD_DIR && -d $BUILD_DIR/bin ]]; then
+  for f in "$BUILD_DIR"/bin/*; do
+    [[ -f $f && -x $f ]] || continue
+    default_web="bin/$(basename "$f")"
+    break
+  done
+fi
+
+cat <<EOF
+---
+addons: []
+config_vars: {}
+EOF
+
+if [[ -n $default_web ]]; then
+  cat <<EOF
+default_process_types:
+  web: $default_web
+EOF
+else
+  echo "default_process_types: {}"
+fi

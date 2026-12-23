@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Heroku classic buildpack: detect
+# Usage: bin/detect <BUILD_DIR>
+#
+# Succeeds when BUILD_DIR is a Blood project: a package.blood or
+# workspace.blood manifest at its root.
+set -euo pipefail
+
+BUILD_DIR=${1:-}
+if [[ -z $BUILD_DIR ]]; then
+  echo "usage: bin/detect <BUILD_DIR>" >&2
+  exit 1
+fi
+
+if [[ -f $BUILD_DIR/package.blood || -f $BUILD_DIR/workspace.blood ]]; then
+  echo "Blood"
+  exit 0
+fi
+
+exit 1

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Heroku testpack: test (Blood)
+# Usage: bin/test <BUILD_DIR> [ENV_DIR]
+#
+# Runs `blood test` (plus any BLOOD_TEST_ARGS) in the slug bin/test-compile
+# prepared. The exit code is the test result.
+set -euo pipefail
+shopt -s nullglob
+
+BUILD_DIR=${1:-}
+ENV_DIR=${2:-}
+
+# shellcheck source=bin/util/common.sh
+. "$(dirname "$0")/util/common.sh"
+
+[[ -n $BUILD_DIR ]] || fail "usage: bin/test <BUILD_DIR> [ENV_DIR]"
+[[ -d $BUILD_DIR ]] || fail "BUILD_DIR not found: $BUILD_DIR"
+BUILD_DIR=$(cd "$BUILD_DIR" && pwd)
+
+export_env_dir "$ENV_DIR"
+
+# A test dyno normally sources .profile.d itself with HOME=BUILD_DIR. Source
+# the toolchain scripts here too, so bin/test also works when it doesn't.
+saved_home=$HOME
+HOME=$BUILD_DIR
+for f in "$BUILD_DIR"/.profile.d/000_blood-apt.sh "$BUILD_DIR"/.profile.d/001_blood.sh; do
+  # shellcheck disable=SC1090
+  [[ -f $f ]] && . "$f"
+done
+HOME=$saved_home
+
+command -v blood >/dev/null 2>&1 || fail "blood not found; did bin/test-compile run?"
+
+cd "$BUILD_DIR"
+status "Running blood test${BLOOD_TEST_ARGS:+ $BLOOD_TEST_ARGS}"
+# shellcheck disable=SC2086
+exec blood test --no-color ${BLOOD_TEST_ARGS:-}

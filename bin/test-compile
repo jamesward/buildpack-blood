@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Heroku testpack: test-compile (Blood)
+# Usage: bin/test-compile <BUILD_DIR> <CACHE_DIR> [ENV_DIR]
+#
+# Prepares the Heroku CI test slug that bin/test runs in. Unlike bin/compile it
+# keeps the source tree, and it puts the toolchains inside BUILD_DIR, because
+# test dynos only see the slug:
+#   .heroku-blood/toolchain   the Blood compiler and its std-store
+#   .heroku-blood/xdg-cache   Blood's package cache
+#   .apt                      Clang and lld
+#   .profile.d/               puts both on PATH when a test dyno boots
+set -euo pipefail
+shopt -s dotglob nullglob
+
+BUILD_DIR=${1:-}
+CACHE_DIR=${2:-}
+ENV_DIR=${3:-}
+
+# shellcheck source=bin/util/common.sh
+. "$(dirname "$0")/util/common.sh"
+
+[[ -n $BUILD_DIR ]] || fail "usage: bin/test-compile <BUILD_DIR> <CACHE_DIR> [ENV_DIR]"
+[[ -d $BUILD_DIR ]] || fail "BUILD_DIR not found: $BUILD_DIR"
+[[ -n $CACHE_DIR ]] || fail "CACHE_DIR not provided"
+mkdir -p "$CACHE_DIR"
+BUILD_DIR=$(cd "$BUILD_DIR" && pwd)
+CACHE_DIR=$(cd "$CACHE_DIR" && pwd)
+
+export_env_dir "$ENV_DIR"
+
+SLUG_HOME="$BUILD_DIR/.heroku-blood"
+PERSIST_XDG="$CACHE_DIR/blood/xdg-cache"
+export XDG_CACHE_HOME="$SLUG_HOME/xdg-cache"
+mkdir -p "$XDG_CACHE_HOME"
+if [[ -d $PERSIST_XDG ]]; then
+  cp -a "$PERSIST_XDG"/. "$XDG_CACHE_HOME"/ 2>/dev/null || true
+fi
+
+# shellcheck source=bin/util/toolchain.sh
+. "$(dirname "$0")/util/toolchain.sh"
+blood_setup_toolchain "$BUILD_DIR" "$CACHE_DIR/blood/toolchains" \
+  "$BUILD_DIR/.apt" "$CACHE_DIR/blood" "$BUILD_DIR/.profile.d" || fail "could not set up the Blood toolchain"
+
+mkdir -p "$BUILD_DIR/.profile.d"
+{
+  echo 'export XDG_CACHE_HOME="$HOME/.heroku-blood/xdg-cache"'
+  echo 'export BLOOD_TOOLCHAIN_AUTO=0'
+  if [[ ${BLOOD_TOOLCHAIN:-} == local ]]; then echo 'export BLOOD_TOOLCHAIN=local'; fi
+} > "$BUILD_DIR/.profile.d/001_blood.sh"
+
+if [[ -z ${BLOOD_SKIP_INSTALL:-} ]]; then
+  status "Copying Blood into the test slug"
+  rm -rf "$SLUG_HOME/toolchain"
+  cp -a "$BLOOD_INSTALL_DIR" "$SLUG_HOME/toolchain"
+  echo 'export PATH="$HOME/.heroku-blood/toolchain:$PATH"' >> "$BUILD_DIR/.profile.d/001_blood.sh"
+fi
+
+cd "$BUILD_DIR"
+if [[ -f package.lock ]]; then
+  status "Running blood pkg fetch"
+  blood pkg fetch --no-color
+fi
+
+mkdir -p "$PERSIST_XDG"
+cp -a "$XDG_CACHE_HOME"/. "$PERSIST_XDG"/ 2>/dev/null || true
+
+status "Test slug ready"

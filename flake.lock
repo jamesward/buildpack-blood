@@ -1,0 +1,27 @@
+{
+  "nodes": {
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1797980573,
+        "narHash": "sha256-rCc+yQGWJNCC8P7xHYpKFRFgqe1TBJKbtuvcIwgUyPw=",
+        "owner": "jamesward",
+        "repo": "nixpkgs",
+        "rev": "1feca78a41f84f4db6ae907bbd69af4e4916789b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "jamesward",
+        "ref": "blood-init",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

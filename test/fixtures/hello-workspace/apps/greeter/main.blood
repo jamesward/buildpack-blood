@@ -1,0 +1,9 @@
+namespace greeter
+
+pub fn greet() -> str {
+    "hello from a blood workspace\n"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(greet())?
+}

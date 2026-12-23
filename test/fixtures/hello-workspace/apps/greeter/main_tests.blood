@@ -1,0 +1,5 @@
+namespace greeter
+
+test "greets" {
+    assert greet() == "hello from a blood workspace\n"
+}

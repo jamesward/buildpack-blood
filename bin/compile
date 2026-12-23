@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Heroku classic buildpack: compile (Blood)
+# Usage: bin/compile <BUILD_DIR> <CACHE_DIR> [ENV_DIR]
+#
+#   1. Install the Blood compiler (the manifest's `toolchain:` pin, or
+#      BLOOD_VERSION, or the latest release) and Clang/lld into CACHE_DIR, so
+#      later deploys reuse them.
+#   2. Run `blood build [BLOOD_ENTRY] -o <slug>/bin/<name>`.
+#   3. Replace BUILD_DIR with only that executable and the Procfile. The
+#      source, the .blood store and the toolchains never reach the slug.
+set -euo pipefail
+shopt -s dotglob nullglob
+
+BUILD_DIR=${1:-}
+CACHE_DIR=${2:-}
+ENV_DIR=${3:-}
+
+# shellcheck source=bin/util/common.sh
+. "$(dirname "$0")/util/common.sh"
+
+[[ -n $BUILD_DIR ]] || fail "usage: bin/compile <BUILD_DIR> <CACHE_DIR> [ENV_DIR]"
+[[ -d $BUILD_DIR ]] || fail "BUILD_DIR not found: $BUILD_DIR"
+[[ -n $CACHE_DIR ]] || fail "CACHE_DIR not provided"
+mkdir -p "$CACHE_DIR"
+BUILD_DIR=$(cd "$BUILD_DIR" && pwd)
+CACHE_DIR=$(cd "$CACHE_DIR" && pwd)
+
+export_env_dir "$ENV_DIR"
+
+SLUG_TMP=$(mktemp -d)
+trap 'rm -rf -- "$SLUG_TMP"' EXIT
+
+# Blood's package cache (~/.cache/blood/pkgs) persists between deploys.
+export XDG_CACHE_HOME="$CACHE_DIR/blood/xdg-cache"
+mkdir -p "$XDG_CACHE_HOME"
+
+# ---- toolchain ---------------------------------------------------------------
+# shellcheck source=bin/util/toolchain.sh
+. "$(dirname "$0")/util/toolchain.sh"
+blood_setup_toolchain "$BUILD_DIR" "$CACHE_DIR/blood/toolchains" \
+  "$CACHE_DIR/blood/apt-root" "$CACHE_DIR/blood" || fail "could not set up the Blood toolchain"
+
+# ---- build -------------------------------------------------------------------
+BLOOD_ENTRY=${BLOOD_ENTRY:-}
+if [[ -z $BLOOD_ENTRY && ! -f $BUILD_DIR/package.blood ]]; then
+  fail "workspace.blood has no root package; set BLOOD_ENTRY to the entry to build (heroku config:set BLOOD_ENTRY=app.main)"
+fi
+
+BIN_NAME=${BLOOD_BIN_NAME:-}
+if [[ -z $BIN_NAME ]]; then
+  if [[ -n $BLOOD_ENTRY ]]; then
+    BIN_NAME=${BLOOD_ENTRY%%.*}
+  else
+    BIN_NAME=$(blood_package_name "$BUILD_DIR")
+  fi
+fi
+BIN_NAME=${BIN_NAME:-app}
+[[ $BIN_NAME =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "invalid binary name '$BIN_NAME' (set BLOOD_BIN_NAME)"
+
+build_args=(build)
+[[ -n $BLOOD_ENTRY ]] && build_args+=("$BLOOD_ENTRY")
+build_args+=(-o "$SLUG_TMP/bin/$BIN_NAME" --no-color)
+# shellcheck disable=SC2206
+[[ -n ${BLOOD_BUILD_FLAGS:-} ]] && build_args+=(${BLOOD_BUILD_FLAGS})
+
+mkdir -p "$SLUG_TMP/bin"
+cd "$BUILD_DIR"
+status "Running blood build${BLOOD_ENTRY:+ $BLOOD_ENTRY} -o bin/$BIN_NAME${BLOOD_BUILD_FLAGS:+ $BLOOD_BUILD_FLAGS}"
+blood "${build_args[@]}" 2>&1 | sed 's/^/       /'
+[[ ${PIPESTATUS[0]} -eq 0 ]] || fail "blood build failed"
+[[ -f $SLUG_TMP/bin/$BIN_NAME ]] || fail "blood build did not produce bin/$BIN_NAME"
+chmod +x "$SLUG_TMP/bin/$BIN_NAME"
+status "Built bin/$BIN_NAME ($(du -h "$SLUG_TMP/bin/$BIN_NAME" | cut -f1))"
+
+if [[ -f $BUILD_DIR/Procfile ]]; then
+  cp -a "$BUILD_DIR/Procfile" "$SLUG_TMP/Procfile"
+fi
+
+# ---- slug --------------------------------------------------------------------
+status "Replacing the build dir with the executable (source dropped)"
+cd /
+find "$BUILD_DIR" -mindepth 1 -maxdepth 1 -exec chmod -R u+w {} + 2>/dev/null || true
+find "$BUILD_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+cp -a "$SLUG_TMP"/. "$BUILD_DIR"/
+
+status "Slug root contents: $(cd "$BUILD_DIR" && ls -A | tr '\n' ' ')"
