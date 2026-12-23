@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.19
+      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.20
         with:
           working-directory: test/fixtures/hello-blood
       - run: sudo apt-get update && sudo apt-get install -y clang lld

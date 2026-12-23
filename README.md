@@ -25,7 +25,7 @@ and serve.
 Package {
     name: "web"
     version: "0.1.0"
-    toolchain: "0.0.19"
+    toolchain: "0.0.20"
     entry: "web.main"
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
@@ -106,7 +106,7 @@ curl https://<app>.herokuapp.com/
    Package {
        name: "hello"
        entry: "hello.main"
-       toolchain: "0.0.19"
+       toolchain: "0.0.20"
    }
    ```
 
