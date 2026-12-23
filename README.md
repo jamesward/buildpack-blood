@@ -142,7 +142,14 @@ Paths are relative to the slug root. For a package named `hello`:
 web: bin/hello
 ```
 
-Without a `Procfile`, `bin/release` makes the executable the `web` process.
+Without a `Procfile`, the buildpack decides from the executable. Blood
+programs link libc dynamically, so one that opens a server socket imports
+libc's `listen`:
+
+- It imports `listen`: `bin/release` makes it the `web` process.
+- It doesn't: there's no default process, and `bin/compile` warns. Heroku
+  stops a `web` dyno that never binds `$PORT`, so add a `Procfile` such as
+  `worker: bin/<name>` for programs like that.
 
 ## Configuration
 
@@ -185,7 +192,7 @@ The tests are bash scripts in `test/`:
 
 | Script | Needs | What it checks |
 |---|---|---|
-| `test/unit.sh` | nothing | detect, release, version and pin resolution, the verified download (from a `file://` mirror), apt package lists, config vars |
+| `test/unit.sh` | nothing | detect, release, server-socket detection, version and pin resolution, the verified download (from a `file://` mirror), apt package lists, config vars |
 | `test/smoke-stub.sh` | nothing | compile, release, test-compile and test end to end with a stub Blood release and a stub clang |
 | `test/smoke.sh` | `blood` (and clang) on `PATH` | real builds of both fixtures, running the binaries, and `blood test` through the testpack |
 | `test/smoke-docker.sh` | docker | the full Heroku path in `heroku/heroku:$STACK-build` (download, apt, build, dependency fetch, cache reuse, testpack), then runs the slugs in `heroku/heroku:$STACK`, including an HTTP request to `hello-http` |
@@ -222,11 +229,11 @@ and `test/smoke-docker.sh` for heroku-24 and heroku-26.
 bin/
 ├── detect         # package.blood or workspace.blood at the root
 ├── compile        # install toolchains, blood build, binary-only slug
-├── release        # default web process: the executable in bin/
+├── release        # default web process: the executable, if it listens
 ├── test-compile   # Heroku CI: toolchains into the slug
 ├── test           # Heroku CI: blood test
 └── util/
-    ├── common.sh        # logging, config vars, manifest name
+    ├── common.sh        # logging, config vars, manifest name, listen check
     ├── toolchain.sh     # sets up Blood + Clang for compile/test-compile
     ├── blood-install.sh # version resolution, verified release install
     └── apt-install.sh   # Clang/lld via apt, without root

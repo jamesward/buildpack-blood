@@ -37,18 +37,25 @@ last=$(grep '^build' "$STUB_LOG" | tail -1)
 [[ $last == "build -o "*"/bin/hello --no-color --release" ]] && ok "build args: $last" || bad "build args: $last"
 check "pkg fetch ran before build" "pkg fetch --no-color|build" "$(grep -oE '^(pkg fetch --no-color|build)' "$STUB_LOG" | tr '\n' '|' | sed 's/|$//')"
 [[ -x $cache/blood/toolchains/v0.0.19/blood ]] && ok "toolchain cached" || bad "toolchain not cached"
-check "release" "  web: bin/hello" "$("$buildpack/bin/release" "$build" | tail -1)"
+check "release: no default process for a non-server" "default_process_types: {}" "$("$buildpack/bin/release" "$build" | tail -1)"
 
 echo "== package: second deploy reuses the cache =="
 rm -rf "$build"; stage_fixture hello-blood "$build"
 out=$(BLOOD_DOWNLOAD_URL=file:///nonexistent "$buildpack/bin/compile" "$build" "$cache" 2>&1) || { echo "$out"; bad "compile failed"; }
 echo "$out" | grep -q "Using cached Blood 0.0.19" && ok "cached toolchain used" || bad "cache not used"
 
-echo "== package: no Procfile, BLOOD_BIN_NAME =="
+echo "== package: no Procfile, a server, BLOOD_BIN_NAME =="
 rm -rf "$build"; stage_fixture hello-blood "$build"; rm "$build/Procfile"
-BLOOD_BIN_NAME=server "$buildpack/bin/compile" "$build" "$cache" >/dev/null 2>&1 || bad "compile failed"
+out=$(STUB_LISTEN=1 BLOOD_BIN_NAME=server "$buildpack/bin/compile" "$build" "$cache" 2>&1) || { echo "$out"; bad "compile failed"; }
 check "slug holds only bin" "bin" "$(ls -A "$build")"
+echo "$out" | grep -q "so it's the web process" && ok "compile reports the web process" || bad "no web process message"
 check "release defaults web" "  web: bin/server" "$("$buildpack/bin/release" "$build" | tail -1)"
+
+echo "== package: no Procfile, not a server =="
+rm -rf "$build"; stage_fixture hello-blood "$build"; rm "$build/Procfile"
+out=$("$buildpack/bin/compile" "$build" "$cache" 2>&1) || { echo "$out"; bad "compile failed"; }
+echo "$out" | grep -q "doesn't open a server socket" && ok "compile warns there's no web process" || bad "no warning"
+check "release declares no process" "default_process_types: {}" "$("$buildpack/bin/release" "$build" | tail -1)"
 
 echo "== workspace =="
 rm -rf "$build"; stage_fixture hello-workspace "$build"

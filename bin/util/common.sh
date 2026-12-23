@@ -26,6 +26,22 @@ export_env_dir() {
   done
 }
 
+# blood_binary_listens <FILE>
+#   Succeeds when the executable imports libc's `listen`, i.e. it opens a
+#   server socket. Blood programs link libc dynamically, so this holds for any
+#   server, whichever library it listens through. Uses `nm` when it can read
+#   the file, else looks for a NUL-delimited `listen` string (the dynamic
+#   symbol table stores names that way).
+blood_binary_listens() {
+  local f=$1 syms
+  [[ -f $f ]] || return 1
+  if command -v nm >/dev/null 2>&1 && syms=$(nm -D --undefined-only "$f" 2>/dev/null); then
+    printf '%s\n' "$syms" | awk '{print $NF}' | sed 's/@.*//' | grep -qx 'listen'
+  else
+    tr '\0' '\n' < "$f" | grep -qx 'listen'
+  fi
+}
+
 # blood_package_name <APP_DIR>
 #   Prints the `name:` of the root package.blood (empty when there is none).
 blood_package_name() {

@@ -2,18 +2,23 @@
 # Heroku classic buildpack: release
 # Usage: bin/release <BUILD_DIR>
 #
-# Defaults the `web` process to the executable bin/compile placed under bin/.
-# A Procfile in the slug takes precedence.
+# Makes the executable bin/compile placed under bin/ the default `web`
+# process when it opens a server socket (it imports libc's `listen`). A
+# program that doesn't listen gets no default process, since Heroku would stop
+# a `web` dyno that never binds $PORT. A Procfile in the slug takes precedence.
 set -euo pipefail
 shopt -s nullglob
 
 BUILD_DIR=${1:-}
 
+# shellcheck source=bin/util/common.sh
+. "$(dirname "$0")/util/common.sh"
+
 default_web=""
 if [[ -n $BUILD_DIR && -d $BUILD_DIR/bin ]]; then
   for f in "$BUILD_DIR"/bin/*; do
     [[ -f $f && -x $f ]] || continue
-    default_web="bin/$(basename "$f")"
+    blood_binary_listens "$f" && default_web="bin/$(basename "$f")"
     break
   done
 fi

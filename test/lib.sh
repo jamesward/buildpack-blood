@@ -28,7 +28,8 @@ stage_fixture() {
 
 # write_stub_blood <path>
 #   A fake `blood` that logs its arguments to $STUB_LOG and fakes `build -o OUT`
-#   by writing a small script to OUT.
+#   by writing a small script to OUT (one that looks like a server when
+#   STUB_LISTEN=1).
 write_stub_blood() {
   # An absolute bash path: the Nix build sandbox has no /usr/bin/env.
   echo "#!$(command -v bash)" > "$1"
@@ -47,6 +48,9 @@ case "${1:-}" in
     mkdir -p "$(dirname "$out")"
     mkdir -p .blood/store && echo store > .blood/store/data
     printf '#!/bin/sh\necho stub-binary\n' > "$out"
+    # STUB_LISTEN=1 fakes a server: a NUL-delimited `listen`, as in an ELF
+    # dynamic symbol table.
+    [[ -z ${STUB_LISTEN:-} ]] || printf '#\0listen\0\n' >> "$out"
     chmod +x "$out"
     echo "ok: built -> $out"
     ;;

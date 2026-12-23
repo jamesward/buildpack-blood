@@ -29,7 +29,7 @@ check "detect" "Blood" "$("$buildpack/bin/detect" "$build")"
 "$buildpack/bin/compile" "$build" "$cache"
 check "slug holds only bin and Procfile" "Procfile bin" "$(ls -A "$build" | sort | tr '\n' ' ' | sed 's/ $//')"
 check "bin/hello runs" "hello from blood" "$("$build/bin/hello")"
-check "release" "  web: bin/hello" "$("$buildpack/bin/release" "$build" | tail -1)"
+check "release: no default process (hello doesn't listen)" "default_process_types: {}" "$("$buildpack/bin/release" "$build" | tail -1)"
 if [[ -n $out_dir ]]; then
   mkdir -p "$out_dir"
   cp -R "$build"/. "$out_dir"/
@@ -48,6 +48,7 @@ for _ in $(seq 50); do
 done
 kill "$server" 2>/dev/null || true
 check "bin/web answers on \$PORT" "hello from blood" "$got"
+check "release: bin/web listens, so it's the default web" "  web: bin/web" "$("$buildpack/bin/release" "$build" | tail -1)"
 if [[ -n $out_dir ]]; then
   mkdir -p "$out_dir/http"
   cp -R "$build"/. "$out_dir/http"/

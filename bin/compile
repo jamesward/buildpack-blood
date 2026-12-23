@@ -80,6 +80,11 @@ status "Built bin/$BIN_NAME ($(du -h "$SLUG_TMP/bin/$BIN_NAME" | cut -f1))"
 
 if [[ -f $BUILD_DIR/Procfile ]]; then
   cp -a "$BUILD_DIR/Procfile" "$SLUG_TMP/Procfile"
+elif blood_binary_listens "$SLUG_TMP/bin/$BIN_NAME"; then
+  status "No Procfile; bin/$BIN_NAME opens a server socket, so it's the web process"
+else
+  warn "No Procfile, and bin/$BIN_NAME doesn't open a server socket, so there's no"
+  warn "default web process. Add a Procfile (e.g. 'worker: bin/$BIN_NAME')."
 fi
 
 # ---- slug --------------------------------------------------------------------

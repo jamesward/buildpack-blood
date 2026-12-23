@@ -37,7 +37,7 @@ check "slug holds only bin and Procfile" "Procfile bin" "$(ls -A "$build" | sort
 file_info=$(od -An -c -N4 "$build/bin/hello" | tr -d ' ')
 check "bin/hello is an ELF or Mach-O executable" "1" "$([[ $file_info == 177ELF || $file_info == 317372355376 ]] && echo 1 || echo "$file_info")"
 check "bin/hello runs" "hello from blood" "$("$build/bin/hello")"
-check "release" "  web: bin/hello" "$("$buildpack/bin/release" "$build" | tail -1)"
+check "release: no default process (hello doesn't listen)" "default_process_types: {}" "$("$buildpack/bin/release" "$build" | tail -1)"
 
 echo "== workspace =="
 build="$work/ws"
