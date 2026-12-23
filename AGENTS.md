@@ -25,7 +25,7 @@ CI (`.github/workflows/ci.yml`) runs shellcheck, unit, smoke-stub, smoke (Blood 
 ## Facts
 
 - Blood isn't in nixpkgs yet; the flake uses `github:jamesward/nixpkgs/blood-init`. The Nix wrapper sets `BLOOD_CC` and adds clang/lld to PATH only inside blood, so the dev shell sets `BLOOD_SKIP_APT=1` (which also skips the clang check).
-- The fixtures pin `toolchain: "0.0.19"`; the setup-blood action in CI installs the version they pin.
+- The fixtures pin `toolchain: "0.0.20"`; the setup-blood action in CI installs the version they pin.
 - `blood` honors a manifest `toolchain:` pin by auto-installing that version into `~/.blood`; the buildpack sets `BLOOD_TOOLCHAIN_AUTO=0` (and `BLOOD_TOOLCHAIN=local` when `BLOOD_VERSION` overrides the pin) so it never does.
 - The release `std-store` has read-only directories; remove it with `chmod -R u+w` first.
 
