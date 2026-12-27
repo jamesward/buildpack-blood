@@ -80,6 +80,36 @@ out=$(BLOOD_SKIP_INSTALL=1 "$buildpack/bin/compile" "$build" "$cache" 2>&1) && b
 echo "$out" | grep -q "error: boom" && ok "blood output shown" || bad "blood output hidden"
 rm "$work/fakebin/blood"
 
+echo "== .heroku/build adds to the slug, with a cache =="
+rm -rf "$build"; stage_fixture hello-blood "$build"
+mkdir -p "$build/.heroku" "$build/web"; echo "page" > "$build/web/index.html"
+cat > "$build/.heroku/build" <<'HOOK'
+#!/bin/sh
+set -eu
+command -v blood >/dev/null
+cp -r web "$BLOOD_SLUG_DIR/web"
+n=$(cat "$BLOOD_APP_CACHE/count" 2>/dev/null || echo 0)
+echo $((n + 1)) > "$BLOOD_APP_CACHE/count"
+echo "built $((n + 1))"
+HOOK
+chmod +x "$build/.heroku/build"
+out=$("$buildpack/bin/compile" "$build" "$cache" 2>&1) || { echo "$out"; bad "compile failed"; }
+echo "$out" | grep -q "Running .heroku/build" && echo "$out" | grep -q "       built 1" && ok "hook ran, its output shown" || bad "hook didn't run: $out"
+check "slug holds the hook's files" "Procfile bin web" "$(ls -A "$build" | sort | tr '\n' ' ' | sed 's/ $//')"
+check "hook's file shipped" "page" "$(cat "$build/web/index.html")"
+rm -rf "$build"; stage_fixture hello-blood "$build"; mkdir -p "$build/.heroku" "$build/web"; touch "$build/web/x"
+printf '#!/bin/sh\nn=$(cat "$BLOOD_APP_CACHE/count")\necho "built $((n + 1))"\n' > "$build/.heroku/build"
+chmod +x "$build/.heroku/build"
+out=$("$buildpack/bin/compile" "$build" "$cache" 2>&1) || { echo "$out"; bad "compile failed"; }
+echo "$out" | grep -q "       built 2" && ok "cache kept between deploys" || bad "cache lost: $out"
+rm -rf "$build"; stage_fixture hello-blood "$build"; mkdir -p "$build/.heroku"
+printf '#!/bin/sh\necho "hook: boom"; exit 3\n' > "$build/.heroku/build"
+out=$("$buildpack/bin/compile" "$build" "$cache" 2>&1) && bad "not executable passed" || ok "a hook that isn't executable fails compile"
+echo "$out" | grep -q "chmod +x" && ok "error says chmod" || bad "unhelpful error: $out"
+chmod +x "$build/.heroku/build"
+out=$("$buildpack/bin/compile" "$build" "$cache" 2>&1) && bad "failed hook passed" || ok "a failed hook fails compile"
+echo "$out" | grep -q "hook: boom" && echo "$out" | grep -q ".heroku/build failed" && ok "hook output and failure shown" || bad "failure hidden: $out"
+
 echo "== test-compile and test =="
 rm -rf "$build"; stage_fixture hello-blood "$build"
 touch "$build/package.lock"

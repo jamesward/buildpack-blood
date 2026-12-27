@@ -121,18 +121,39 @@ curl https://<app>.herokuapp.com/
    first, because `blood build` doesn't download dependencies. Then it runs
    `blood build [BLOOD_ENTRY] -o bin/<name>`. `blood build`
    makes a release build by default.
-4. **Replaces the build directory** with the slug:
+4. **Runs `.heroku/build`**, if the app has one: see below.
+5. **Replaces the build directory** with the slug:
 
    ```
    .
    ├── bin/
    │   └── <name>     # the executable
-   └── Procfile       # if your repo has one
+   ├── Procfile       # if your repo has one
+   └── ...            # whatever .heroku/build added
    ```
 
 Blood's package and object caches (`~/.cache/blood`) are kept in the build
 cache too. An app with dependencies must commit `package.lock` (`blood pkg
 lock`); without it `blood build` refuses to build.
+
+## Files beside the executable
+
+An app that needs more than its executable at runtime, such as web assets or a
+WebAssembly module it builds, adds an executable `.heroku/build`. It runs after
+`blood build`, in the build directory, with Blood and Clang/lld on `PATH`:
+
+| Variable | |
+|---|---|
+| `BLOOD_SLUG_DIR` | The slug as it will ship: copy what the app needs into it. It already has `bin/<name>`. |
+| `BLOOD_APP_CACHE` | A directory kept between deploys, for what takes long to make. |
+
+```sh
+#!/bin/sh
+set -eu
+cp -r web "$BLOOD_SLUG_DIR/web"
+```
+
+If it fails, the build fails.
 
 ## Procfile
 

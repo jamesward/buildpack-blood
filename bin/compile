@@ -6,8 +6,11 @@
 #      BLOOD_VERSION, or the latest release) and Clang/lld into CACHE_DIR, so
 #      later deploys reuse them.
 #   2. Run `blood build [BLOOD_ENTRY] -o <slug>/bin/<name>`.
-#   3. Replace BUILD_DIR with only that executable and the Procfile. The
-#      source, the .blood store and the toolchains never reach the slug.
+#   3. Run the app's own .heroku/build, if it has one, which may add files to
+#      the slug.
+#   4. Replace BUILD_DIR with only that executable, the Procfile and what
+#      .heroku/build added. The source, the .blood store and the toolchains
+#      never reach the slug.
 set -euo pipefail
 shopt -s dotglob nullglob
 
@@ -85,6 +88,19 @@ elif blood_binary_listens "$SLUG_TMP/bin/$BIN_NAME"; then
 else
   warn "No Procfile, and bin/$BIN_NAME doesn't open a server socket, so there's no"
   warn "default web process. Add a Procfile (e.g. 'worker: bin/$BIN_NAME')."
+fi
+
+# ---- the app's own build step -------------------------------------------------
+# It runs in BUILD_DIR with the toolchain on PATH. What it puts in
+# $BLOOD_SLUG_DIR ships; $BLOOD_APP_CACHE persists between deploys.
+hook=$BUILD_DIR/.heroku/build
+if [[ -e $hook ]]; then
+  [[ -f $hook && -x $hook ]] || fail ".heroku/build isn't an executable file (chmod +x .heroku/build)"
+  mkdir -p "$CACHE_DIR/app"
+  status "Running .heroku/build"
+  if ! (cd "$BUILD_DIR" && BLOOD_SLUG_DIR="$SLUG_TMP" BLOOD_APP_CACHE="$CACHE_DIR/app" "$hook") 2>&1 | sed 's/^/       /'; then
+    fail ".heroku/build failed"
+  fi
 fi
 
 # ---- slug --------------------------------------------------------------------
