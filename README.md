@@ -182,7 +182,8 @@ That produces `bin/greeter`. The `Procfile` is read from the repository root.
 [testpack API](https://devcenter.heroku.com/articles/testpack-api).
 `bin/test-compile` keeps the source, copies Blood into
 `.heroku-blood/toolchain`, puts Clang/lld in `.apt`, writes `.profile.d`
-scripts that put them on `PATH`, and runs `blood pkg fetch` when there is a
+scripts that put them on `PATH` and copy Blood's package cache out of the slug
+(Blood refuses one inside the checkout), and runs `blood pkg fetch` when there is a
 `package.lock`. `bin/test` runs `blood test` plus any `BLOOD_TEST_ARGS`; its
 exit code is the result.
 

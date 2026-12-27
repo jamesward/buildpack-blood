@@ -6,7 +6,8 @@
 # keeps the source tree, and it puts the toolchains inside BUILD_DIR, because
 # test dynos only see the slug:
 #   .heroku-blood/toolchain   the Blood compiler and its std-store
-#   .heroku-blood/xdg-cache   Blood's package cache
+#   .heroku-blood/xdg-cache   Blood's package cache, which the test dyno copies out of the
+#                             slug: Blood refuses a cache inside the checkout (0.0.24)
 #   .apt                      Clang and lld
 #   .profile.d/               puts both on PATH when a test dyno boots
 set -euo pipefail
@@ -29,12 +30,8 @@ CACHE_DIR=$(cd "$CACHE_DIR" && pwd)
 export_env_dir "$ENV_DIR"
 
 SLUG_HOME="$BUILD_DIR/.heroku-blood"
-PERSIST_XDG="$CACHE_DIR/blood/xdg-cache"
-export XDG_CACHE_HOME="$SLUG_HOME/xdg-cache"
-mkdir -p "$XDG_CACHE_HOME"
-if [[ -d $PERSIST_XDG ]]; then
-  cp -a "$PERSIST_XDG"/. "$XDG_CACHE_HOME"/ 2>/dev/null || true
-fi
+export XDG_CACHE_HOME="$CACHE_DIR/blood/xdg-cache"
+mkdir -p "$SLUG_HOME" "$XDG_CACHE_HOME"
 
 # shellcheck source=bin/util/toolchain.sh
 . "$(dirname "$0")/util/toolchain.sh"
@@ -43,7 +40,12 @@ blood_setup_toolchain "$BUILD_DIR" "$CACHE_DIR/blood/toolchains" \
 
 mkdir -p "$BUILD_DIR/.profile.d"
 {
-  echo 'export XDG_CACHE_HOME="$HOME/.heroku-blood/xdg-cache"'
+  # Sourced when the dyno boots and again by bin/test: one copy is enough.
+  echo 'if [ -z "${BLOOD_TEST_CACHE:-}" ]; then'
+  echo '  BLOOD_TEST_CACHE=$(mktemp -d) && cp -a "$HOME/.heroku-blood/xdg-cache/." "$BLOOD_TEST_CACHE/"'
+  echo '  export BLOOD_TEST_CACHE'
+  echo 'fi'
+  echo 'export XDG_CACHE_HOME="$BLOOD_TEST_CACHE"'
   echo 'export BLOOD_TOOLCHAIN_AUTO=0'
   if [[ ${BLOOD_TOOLCHAIN:-} == local ]]; then echo 'export BLOOD_TOOLCHAIN=local'; fi
 } > "$BUILD_DIR/.profile.d/001_blood.sh"
@@ -61,7 +63,7 @@ if [[ -f package.lock ]]; then
   blood pkg fetch --no-color
 fi
 
-mkdir -p "$PERSIST_XDG"
-cp -a "$XDG_CACHE_HOME"/. "$PERSIST_XDG"/ 2>/dev/null || true
+mkdir -p "$SLUG_HOME/xdg-cache"
+cp -a "$XDG_CACHE_HOME"/. "$SLUG_HOME/xdg-cache"/
 
 status "Test slug ready"

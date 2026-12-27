@@ -53,5 +53,11 @@ stage_fixture hello-blood "$build"
 "$buildpack/bin/test" "$build" && ok "blood test passed" || bad "blood test failed"
 printf 'namespace hello\n\ntest "fails" {\n    assert greet() == "nope"\n}\n' > "$build/fail_tests.blood"
 "$buildpack/bin/test" "$build" >/dev/null 2>&1 && bad "failing test passed" || ok "failing test fails bin/test"
+# Its locked packages have to reach the test dyno, which has only the slug: run offline.
+build="$work/test-http"
+stage_fixture hello-http "$build"
+"$buildpack/bin/test-compile" "$build" "$cache"
+rm -rf "$cache"
+BLOOD_TEST_ARGS=--frozen "$buildpack/bin/test" "$build" && ok "blood test with locked packages passed" || bad "locked packages not in the test slug"
 
 finish
