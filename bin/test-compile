@@ -7,7 +7,7 @@
 # test dynos only see the slug:
 #   .heroku-blood/toolchain   the Blood compiler and its std-store
 #   .heroku-blood/xdg-cache   Blood's package cache, which the test dyno copies out of the
-#                             slug: Blood refuses a cache inside the checkout (0.0.24)
+#                             slug: Blood refuses a cache inside the checkout (0.0.25)
 #   .apt                      Clang and lld
 #   .profile.d/               puts both on PATH when a test dyno boots
 set -euo pipefail
