@@ -12,7 +12,8 @@ work=$(mktemp -d)
 trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
 mirror="$work/mirror"
-make_fake_release "$mirror" 0.0.25
+pin=$(sed -n 's/.*toolchain: "\([^"]*\)".*/\1/p' "$(dirname "$0")/fixtures/hello-blood/package.blood")
+make_fake_release "$mirror" "$pin"
 write_stub_clang "$work/fakebin"
 export PATH="$work/fakebin:$PATH"
 export BLOOD_DOWNLOAD_URL="file://$mirror"
@@ -28,7 +29,7 @@ touch "$build/package.lock"
 check "detect" "Blood" "$("$buildpack/bin/detect" "$build")"
 echo "--release" > "$envd/BLOOD_BUILD_FLAGS"
 out=$("$buildpack/bin/compile" "$build" "$cache" "$envd" 2>&1) || { echo "$out"; bad "compile failed"; finish; }
-echo "$out" | grep -q "Blood version 0.0.25 (from the manifest toolchain pin)" && ok "pin installed" || bad "pin not used: $out"
+echo "$out" | grep -qF "Blood version $pin (from the manifest toolchain pin)" && ok "pin installed" || bad "pin not used: $out"
 check "slug holds only bin and Procfile" "Procfile bin" "$(ls -A "$build" | sort | tr '\n' ' ' | sed 's/ $//')"
 check "bin holds only the executable" "hello" "$(ls -A "$build/bin")"
 check "executable runs" "stub-binary" "$("$build/bin/hello")"
@@ -36,13 +37,13 @@ check "Procfile kept" "web: bin/hello" "$(cat "$build/Procfile")"
 last=$(grep '^build' "$STUB_LOG" | tail -1)
 [[ $last == "build -o "*"/bin/hello --no-color --release" ]] && ok "build args: $last" || bad "build args: $last"
 check "pkg fetch ran before build" "pkg fetch --no-color|build" "$(grep -oE '^(pkg fetch --no-color|build)' "$STUB_LOG" | tr '\n' '|' | sed 's/|$//')"
-[[ -x $cache/blood/toolchains/v0.0.25/blood ]] && ok "toolchain cached" || bad "toolchain not cached"
+[[ -x $cache/blood/toolchains/v$pin/blood ]] && ok "toolchain cached" || bad "toolchain not cached"
 check "release: no default process for a non-server" "default_process_types: {}" "$("$buildpack/bin/release" "$build" | tail -1)"
 
 echo "== package: second deploy reuses the cache =="
 rm -rf "$build"; stage_fixture hello-blood "$build"
 out=$(BLOOD_DOWNLOAD_URL=file:///nonexistent "$buildpack/bin/compile" "$build" "$cache" 2>&1) || { echo "$out"; bad "compile failed"; }
-echo "$out" | grep -q "Using cached Blood 0.0.25" && ok "cached toolchain used" || bad "cache not used"
+echo "$out" | grep -q "Using cached Blood $pin" && ok "cached toolchain used" || bad "cache not used"
 
 echo "== package: no Procfile, a server, BLOOD_BIN_NAME =="
 rm -rf "$build"; stage_fixture hello-blood "$build"; rm "$build/Procfile"
